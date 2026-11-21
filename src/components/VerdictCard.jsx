@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, CloudRain, CloudSun, Sun, Wind } from 'lucide-react';
+import { ChevronDown, ChevronUp, CloudRain, CloudSun, RotateCw, Sun, Wind } from 'lucide-react';
 import AirQualityBanner from './AirQualityBanner.jsx';
 import CommunityPulseBadge from './CommunityPulseBadge.jsx';
 import RouteComparison from './RouteComparison.jsx';
@@ -21,6 +21,7 @@ export default function VerdictCard({
   isExpanded,
   onToggleExpanded,
   onOpenStatuses,
+  onRefresh,
 }) {
   const mood = payload?.moodTheme ?? 'clear';
   const Icon = ICONS[mood] ?? CloudSun;
@@ -76,6 +77,17 @@ export default function VerdictCard({
         >
           {isExpanded ? 'Less' : 'Details'}
           {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </button>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={isLoading}
+          aria-label="Refresh weather now"
+          title="Refresh weather now"
+          className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <RotateCw size={14} aria-hidden="true" />
+          Refresh
         </button>
       </div>
 

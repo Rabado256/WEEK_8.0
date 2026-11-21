@@ -11,6 +11,7 @@ import {
 import { evaluateVerdict } from '../utils/verdictEngine.js';
 
 const EMPTY_REPORTS = { meta: { active_count: 0 }, consensus: null, reports: [] };
+const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 
 const INITIAL_STATE = {
   decisionPayload: null,
@@ -27,6 +28,31 @@ export function useWeatherDecision(origin, destination) {
   const lastKeyRef = useRef(null);
 
   const refresh = useCallback(() => setRefreshToken((token) => token + 1), []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return undefined;
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') refresh();
+    }, REFRESH_INTERVAL_MS);
+
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    const handlePageshow = (event) => {
+      if (event.persisted) refresh();
+    };
+    document.addEventListener('visibilitychange', handleVisible);
+    window.addEventListener('focus', handleVisible);
+    window.addEventListener('pageshow', handlePageshow);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisible);
+      window.removeEventListener('focus', handleVisible);
+      window.removeEventListener('pageshow', handlePageshow);
+    };
+  }, [refresh]);
 
   const clearReports = useCallback(() => {
     clearDecisionCaches();

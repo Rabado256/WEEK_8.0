@@ -83,6 +83,7 @@ export default function App() {
                 isExpanded={isExpanded}
                 onToggleExpanded={() => setIsExpanded((value) => !value)}
                 onOpenStatuses={() => setActiveTab('statuses')}
+                onRefresh={decision.refresh}
               />
             </div>
           </>
