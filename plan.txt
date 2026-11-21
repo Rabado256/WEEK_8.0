@@ -1,0 +1,123 @@
+# Implementation Plan — SkyRoute MVP
+
+## Decisions (resolved tradeoffs)
+
+- **Database: PostgreSQL, not SQLite.** Vercel serverless filesystems are ephemeral/read-only, so a file-based SQLite DB cannot persist reports. Use `pg` + a hosted Postgres in production.
+- **Local DB amendment:** Docker is unavailable on this machine, so local development uses `@electric-sql/pglite` + `@electric-sql/pglite-socket` (real Postgres SQL compiled to WASM, exposed over TCP) via `scripts/with-db.js`, persisting to `./.pgdata`. It auto-selects a free port if 5432 is occupied. `docker-compose.yml` is retained as an optional alternative. Vercel still uses hosted PostgreSQL.
+- **Layout: single repo, Vite app at root + `server/` + `api/`.** Vercel auto-detects Vite at the root and picks up `api/` functions automatically — fewer build-config surprises than nested `client/`.
+- **Testing: Vitest + Supertest** against a real test Postgres DB, plus a manual checklist for the 5 acceptance criteria.
+- **Purge: lazy delete-on-read/write**, not `setInterval` (no long-lived process on serverless). Vercel Cron is omitted (Hobby plan limits frequency).
+- **Added endpoint (not in PRD): `GET /api/v1/reverse-geocode`.** Open-Meteo has no reverse endpoint and browsers can't set Nominatim's required User-Agent, so proxy it through Express with a graceful coordinate-label fallback.
+
+---
+
+## Phase 0 — Foundation
+
+- [x] `package.json` (`type: module`) with scripts: `dev`, `dev:all`, `dev:client`, `dev:server`, `build`, `preview`, `start`, `test`, `test:run`, `lint`, `format`, `db:migrate`, `db:migrate:hosted`, `db:local`
+- [x] Install: React 19, Vite, `@vitejs/plugin-react`, Tailwind v4 + `@tailwindcss/vite`, `lucide-react`, Express, `cors`, `helmet`, `pg`, `zod`, `nanoid`, `dotenv`, `concurrently`; dev: Vitest, Supertest, Testing Library, jsdom, ESLint, Prettier, PGlite + pglite-socket (Leaflet removed in Phase 9)
+- [x] Configs: `eslint.config.js`, `.prettierrc`, `.editorconfig`, `.gitignore` (node_modules, dist, .env, coverage, .pgdata), `.env.example` (`DATABASE_URL`, `DATABASE_URL_TEST`, `PORT=3000`, `CLIENT_ORIGIN`)
+- [x] `docker-compose.yml` (Postgres 16, optional), `scripts/with-db.js` (local DB launcher), `vite.config.js` (`/api/v1` → `http://localhost:3000` proxy), `index.html`, `README.md`
+- [x] Verify: `npm run lint`, `npm run format:check`, real `pg` insert/select and persistence against the PGlite TCP server. `npm run db:migrate` awaits `server/db/migrate.js` (Phase 1); `npm run build` awaits `src/main.jsx` (Phase 2).
+
+## Phase 1 — Backend (`server/`)
+
+- [x] `server/db/pool.js` — `pg.Pool`, SSL disabled for loopback/PGlite and enabled for hosted URLs, `idleTimeoutMillis`, `max: 1` for serverless safety
+- [x] `server/db/migrate.js` — `sky_reports` table exactly per PRD (`id TEXT PK`, `condition VARCHAR(16) CHECK`, `DOUBLE PRECISION`, `reporter_hash VARCHAR(64)`, `created_at TIMESTAMPTZ DEFAULT NOW()`, `expires_at TIMESTAMPTZ`), index on `(expires_at, lat, lon)`; idempotent `ensureSchema()` also called via middleware at cold start
+- [x] `shared/geoMath.js` — Haversine + bounding box (shared by client and server)
+- [x] `server/utils/reporterHash.js` — `SHA256(ip + userAgent + YYYY-MM-DD UTC)`; extract IP from `x-vercel-forwarded-for`/`x-forwarded-for`/`req.ip`; never store plaintext IP
+- [x] `server/services/reportsService.js` — `purgeExpired()`, `createReport()` (15-min cooldown via DB query on `reporter_hash`), `listActiveReports()` (purge → bbox → Haversine ≤ `radius_km` → consensus)
+- [x] Consensus rule: pick top condition with ≥2 reports in 60 min, **or** a single report <20 min old; produce `condition`, `label`, `report_count`, `latest_timestamp`
+- [x] `server/routes/reports.js` — exact GET/POST contracts from PRD §5 (including `meta`, `consensus`, `reports[].distance_km`, `201` with `expires_at`, `400` validation, `429` with the exact message)
+- [x] `server/routes/reverseGeocode.js` — Nominatim proxy, 5s timeout, small cache, fallback to the queried coordinates formatted to 4 decimals (revised from hardcoded Kano fallback so any origin gets a sensible label)
+- [x] `server/routes/health.js` — `GET /api/v1/health`
+- [x] `server/app.js` — Express + CORS allowlist + helmet + JSON limit + error handler; `export default app`
+- [x] `server/index.js` — local listener with graceful shutdown
+- [x] `api/index.js` — `export { default } from '../server/app.js'`
+- [x] `vercel.json` — rewrite `/api/(.*)` → `/api/index.js` (Vite framework auto-detected at repo root)
+- [x] Verify: `npm run db:migrate` succeeds; Supertest smoke test covered health, empty GET, 201 create, 429 cooldown, 400 validation, consensus with 2 reports, and the Vercel export. Lint/format pass.
+
+## Phase 2 — Frontend shell
+
+- [x] `src/main.jsx` — React root, StrictMode + `src/index.css`
+- [x] `src/index.css` — Tailwind import, mood CSS variables with PRD hex values, focus-visible rings
+- [x] `src/utils/api.js` — `fetchJson` with 5000ms `AbortController` timeout, localStorage cache keyed by coords with `<30min` TTL, cache freshness label
+- [x] `src/services/openMeteo.js` — geocoding search, forecast, air quality using PRD §5 query params verbatim, plus backend report/reverse-geocode calls
+- [x] `src/hooks/useDebounce.js` — 350ms
+- [x] `src/hooks/useGeolocation.js` — `enableHighAccuracy:false`, `6000ms` timeout, reverse-geocode, Kano fallback `[12.0022, 8.5920]`, no blocking modal
+- [x] `src/hooks/useWeatherDecision.js` — parallel fetches (forecast + AQ for origin and destination; skip destination if `<500m`; backend reports fail silently), cache fallback, state assembly
+- [x] `src/App.jsx` — `origin`, `destination`, `decisionPayload`, `uiState`; error boundary; mood theme provider. Placeholder weather/card UI until Phase 4, where the real 70/30 layout is enforced.
+- [x] `src/components/ErrorBoundary.jsx` — created here (listed under Phase 4) because `App.jsx` needs it
+- [x] `src/utils/verdictEngine.js` — temporary safe default placeholder so the app builds; Phase 3 replaces it with the real rules
+- [x] Verify: `npm run lint` and `npm run build` pass (24 modules, 226.82 kB JS / 29.08 kB CSS).
+
+## Phase 3 — Verdict engine (`src/utils/verdictEngine.js`)
+
+- [x] Pure `evaluateVerdict(originData, destData, aqData, communityReports)` returning `{ verdictText, actionWindow, moodTheme, originSummary, destSummary, dustAlert, communityConsensus }`
+- [x] Deterministic precedence: heavy dust banner (independent) → rain (≥60% or >0.5mm in 2h) → wait-window (raining now, <20% in 90min) → heat/UV (≥36°C apparent or UV≥8) → laundry window (no destination, 4h of <15%, >8km/h, PM10<100) → clear
+- [x] Derive `HH:MM` from hourly ISO times; `moodTheme` precedence dust > rain > heat > moderate dust > clear; plain-language strings exactly as PRD
+- [x] AQ dormant when `PM10<75 && PM2.5<35`; banner at `PM10≥75` and heavy at `PM10≥150 || dust≥100`
+- [x] Verify: temporary assertion script exercised clear, laundry, origin rain, currently-raining wait window, heat/UV, moderate dust, heavy dust, destination-only rain and consensus passthrough — all passed. `npm run lint`, `format:check` and `build` pass.
+
+## Phase 4 — UI components (`src/components/`)
+
+- [x] `MapCanvas.jsx` — original full-bleed Leaflet prototype (removed in Phase 9 when the user requested an instant weather scene instead of a map)
+- [x] `SearchOverlay.jsx` — top search pill, debounced autocomplete (`count=5`), empty-result message, origin override, fallback pill, focus ref
+- [x] `VerdictCard.jsx` — Tier 1 headline/icon/consensus, dust banner in Tier 1 only when active, Tier 2 expand drawer
+- [x] `RouteComparison.jsx` — side-by-side, leave-by, `"You're already in this zone"`
+- [x] `AirQualityBanner.jsx`, `CommunityPulseBadge.jsx`, `ReportModal.jsx` (5 buttons, disabled on fallback), `ErrorBoundary.jsx` (created in Phase 2)
+- [x] `App.jsx` refactored to compose the real components; full-viewport backdrop with compact floating top/bottom surfaces (70/30 quiet layout)
+- [x] Added `submitReport` service and `refresh()` on `useWeatherDecision` so a submitted report immediately updates the consensus badge
+- [x] Verify: `npm run lint`, `format:check` and `build` pass; Tailwind emitted the dynamic accent/overlay utilities used by the cards
+
+## Phase 5 — Edge cases
+
+- [x] GPS denied/timeout → fallback + inline pill + disabled report button; geocoding empty → dropdown message; API offline → cached verdict + `"Updated Xm ago • Offline mode"`; backend cold-start → silent skip; `<500m` → skip destination call; no accounts/cookies/tracking; WCAG AA contrast and keyboard nav
+- [x] Geolocation sets a coordinate-based origin immediately and upgrades to a reverse-geocoded label when the proxy responds, so backend cold-start never blocks the app
+- [x] Report sheet closes on Escape and focuses its close button on open; search results support combobox/listbox roles and arrow-key focus; verdict text is an aria-live region
+- [x] Added `--accent-ink` per mood so small accent text meets WCAG AA (all theme pairs ≥ 4.5:1) while retaining the specified accent for surfaces/icons
+- [x] Verify: `npm run lint`, `format:check` and `build` pass
+
+## Phase 6 — Tests
+
+- [x] Vitest: every verdict branch, Haversine, reporter hash, consensus, validation, cache TTL
+- [x] Supertest: GET empty/seeded, 2-in-60 consensus, 1-in-20 consensus, expired purge, POST 201/400/429, health
+- [x] Manual E2E checklist mapped to acceptance criteria 1–5 (`tests/manual-e2e.md`)
+- [x] Added `vitest.config.js`; `npm run test:run` passes 34 tests across 5 files; lint, format:check and build pass
+
+## Phase 8 — Picture status mode (30-minute lifetime)
+
+- [x] `sky_reports.photo_data TEXT` stores compressed client-side JPEG data URLs; migration is additive and safe on existing DBs
+- [x] Status lifetime is 30 minutes (expiry + consensus window); 15-minute reporter cooldown and 20-minute single-report rule remain unchanged
+- [x] `ReportModal.jsx` is now a full-screen photo composer: camera/file capture, canvas compression, condition chips, 30-minute success message
+- [x] `StatusViewer.jsx` is a WhatsApp-style full-screen status viewer with progress bars, tap/arrow navigation, Escape, and photo metadata
+- [x] `StatusFeed.jsx` is a dedicated **Statuses** tab: grid of nearby 30-minute photo cards with posted time, expiry countdown, and **Post update** action
+- [x] Bottom nav switches between **Weather** and **Statuses**; community badge opens the Statuses tab; tapping a card opens the viewer at that card
+- [x] Verdict payload carries `nearbyReports` including `expires_at`; offline cache strips photo data to stay small
+- [x] Supertest and manual checklist updated for required photo payload, 30-minute lifetime, and status viewer
+
+## Phase 10 — Location-bound picture statuses
+
+- [x] `POST /api/v1/reports/leave` deletes only the caller's active reports that are farther than `radius_km` (default `5`) from the supplied coordinates
+- [x] `useGeolocation.js` watches real position updates, throttles origin changes to 2 km, and triggers the leave cleanup once the reporter moves 5 km from the last cleanup point
+- [x] `useWeatherDecision.js` keeps cached payloads only for the same location key; moving to a new area never flashes the previous area's reports
+- [x] `clearDecisionCaches()` + `clearReports()` wipe stale nearby reports immediately when leave cleanup runs
+- [x] Supertest covers leaving-area deletion, staying-in-area retention and validation; cache test covers location cache clearing
+- [x] Verify: lint, format:check, build and full test suite pass
+
+## Phase 9 — Weather-first home (map removed)
+
+- [x] Removed `MapCanvas.jsx`, Leaflet CSS imports, and the `leaflet` / `react-leaflet` dependencies; the home view no longer loads map tiles
+- [x] `WeatherScene.jsx` fills the viewport with an instant animated weather visual: sun, cloud, rain, storm, winter/snow, cold, heat, dust, fog or wind
+- [x] `verdictEngine.js` adds `resolveScene()` so weather code, apparent temperature, wind and dust alerts choose both the scene and the mood theme
+- [x] `useWeatherDecision.js` keeps the last/cached payload while refreshing so the scene changes instantly instead of flashing an empty map
+- [x] Bottom nav is now **Weather** / **Statuses**; search and verdict card remain on the weather view
+- [x] Verify: lint, format:check, build and all tests pass after dependency removal
+
+## Phase 7 — Deploy & verify
+
+- [ ] Set Vercel env vars (`DATABASE_URL`, `CLIENT_ORIGIN`), run migration against hosted DB, deploy
+- [ ] Verify zero `.env` API keys for weather/AQ; check Lighthouse ≥90, instant weather scene at 375×812 and 1440×900, full POST→GET→expiry loop
+
+---
+
+**File tree:** `index.html`, `vite.config.js`, `vercel.json`, `package.json`, `docker-compose.yml`, `api/index.js`, `server/{app,index}.js`, `server/db/{pool,migrate}.js`, `server/routes/*.js`, `server/services/reportsService.js`, `server/utils/reporterHash.js`, `shared/geoMath.js`, `src/{App,main}.jsx`, `src/hooks/*.js`, `src/utils/*.js`, `src/services/openMeteo.js`, `src/components/*.jsx`, `tests/**`.

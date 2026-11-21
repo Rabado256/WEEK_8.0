@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+.pgdata/
+.pgdata.backup-*/
+console.log*
+.env
+.env.*
+!.env.example
+.vercel/
+*.log
+npm-debug.log*
+.DS_Store
+.idea/
+.vscode/

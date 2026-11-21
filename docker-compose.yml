@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: skyroute-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: skyroute
+      POSTGRES_PASSWORD: skyroute
+      POSTGRES_DB: skyroute
+    ports:
+      - '5432:5432'
+    volumes:
+      - skyroute-pgdata:/var/lib/postgresql/data
+      - ./server/db/init-test-db.sql:/docker-entrypoint-initdb.d/01-init-test-db.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U skyroute -d skyroute']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  skyroute-pgdata:
