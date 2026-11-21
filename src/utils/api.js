@@ -34,7 +34,8 @@ export async function fetchJson(url, { timeoutMs = DEFAULT_TIMEOUT_MS, signal, .
 }
 
 function pointKey(point) {
-  return point ? `${point.lat.toFixed(4)},${point.lon.toFixed(4)}` : 'none';
+  if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)) return 'none';
+  return `${point.lat.toFixed(4)},${point.lon.toFixed(4)}`;
 }
 
 export function decisionCacheKey(origin, destination) {

@@ -4,11 +4,15 @@ import { useDebounce } from '../hooks/useDebounce.js';
 import { searchLocations } from '../services/openMeteo.js';
 
 function toPlace(result) {
+  const lat = result.latitude ?? result.lat;
+  const lon = result.longitude ?? result.lon;
   return {
     name: result.name,
     label: [result.name, result.admin1, result.country].filter(Boolean).join(', '),
-    latitude: result.latitude,
-    longitude: result.longitude,
+    lat,
+    lon,
+    latitude: lat,
+    longitude: lon,
   };
 }
 
@@ -87,6 +91,9 @@ export default function SearchOverlay({
       setQuery('');
       setResults([]);
       setHasSearched(false);
+    } else if (event.key === 'Enter' && results.length > 0) {
+      event.preventDefault();
+      choose(results[0]);
     }
   }
 

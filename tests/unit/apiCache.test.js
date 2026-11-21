@@ -41,6 +41,12 @@ describe('decision cache', () => {
     );
   });
 
+  it('does not throw for a place with missing coordinates', () => {
+    expect(decisionCacheKey({ lat: 12.0022, lon: 8.592 }, { name: 'Nowhere' })).toBe(
+      'skyroute:decision:12.0022,8.5920:none',
+    );
+  });
+
   it('stores and reads a payload with its timestamp', () => {
     const key = decisionCacheKey({ lat: 12.0022, lon: 8.592 }, null);
     const payload = { verdictText: 'Conditions look clear', moodTheme: 'clear' };
