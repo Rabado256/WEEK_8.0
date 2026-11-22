@@ -1,44 +1,27 @@
-import { useMemo } from 'react';
-import { Camera, Clock } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Camera, Clock, CloudSun } from 'lucide-react';
+import { conditionLabel, minutesAgo, minutesLeft, visibleStatuses } from '../utils/statuses.js';
 
 const EMPTY_REPORTS = [];
-
-const CONDITION_LABELS = {
-  CLEAR: 'Clear & Calm',
-  RAIN: 'Raining Now',
-  DUST: 'Heavy Dust / Haze',
-  FLOOD: 'Waterlogged / Flooded Road',
-  WIND: 'Strong Gusts',
-};
-
-function minutesAgo(timestamp) {
-  return Math.max(0, Math.floor((Date.now() - new Date(timestamp).getTime()) / 60_000));
-}
-
-function minutesLeft(report) {
-  const expiry = report.expires_at
-    ? Date.parse(report.expires_at)
-    : Date.parse(report.created_at) + 30 * 60_000;
-  return Math.max(0, Math.ceil((expiry - Date.now()) / 60_000));
-}
+const CLOCK_TICK_MS = 60_000;
 
 export default function StatusFeed({ reports, onCompose, onOpenStatus, canPost }) {
-  const sources = reports ?? EMPTY_REPORTS;
-  const statuses = useMemo(
-    () =>
-      sources
-        .filter((report) => report.photo_data)
-        .sort((a, b) => b.created_at.localeCompare(a.created_at)),
-    [sources],
-  );
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
+    return () => clearInterval(timer);
+  }, []);
+
+  const statuses = useMemo(() => visibleStatuses(reports ?? EMPTY_REPORTS), [reports]);
 
   return (
     <div className="absolute inset-0 z-[900] overflow-y-auto bg-[var(--surface)] pb-20">
       <header className="sticky top-0 z-10 border-b border-slate-200/70 bg-[var(--surface)]/95 px-4 py-3 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
+        <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
           <div>
             <h1 className="text-base font-semibold text-[var(--ink)]">Sky Status</h1>
-            <p className="text-[11px] text-slate-500">Nearby nature photos, live for 30 minutes.</p>
+            <p className="text-[11px] text-slate-500">Nearby sky updates, live for 30 minutes.</p>
           </div>
           <button
             type="button"
@@ -61,34 +44,76 @@ export default function StatusFeed({ reports, onCompose, onOpenStatus, canPost }
           <p className="mt-1 text-xs text-slate-500">Post the first sky photo for your area.</p>
         </div>
       ) : (
-        <div className="mx-auto grid max-w-3xl grid-cols-2 gap-3 p-3 sm:grid-cols-3">
-          {statuses.map((report, index) => (
-            <button
-              key={report.id}
-              type="button"
-              onClick={() => onOpenStatus(index)}
-              aria-label={`View status from ${minutesAgo(report.created_at)} minutes ago`}
-              className="group relative aspect-[3/4] overflow-hidden rounded-2xl bg-slate-200 shadow"
-            >
-              <img
-                src={report.photo_data}
-                alt={CONDITION_LABELS[report.condition] ?? report.condition}
-                className="h-full w-full object-cover transition group-hover:scale-105"
-              />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent px-3 pb-3 pt-10 text-left text-white">
-                <p className="text-[11px] font-semibold">
-                  {CONDITION_LABELS[report.condition] ?? report.condition}
-                </p>
-                <p className="mt-0.5 flex items-center gap-1 text-[10px] text-white/80">
-                  <Clock size={10} aria-hidden="true" />
-                  {minutesAgo(report.created_at) === 0
-                    ? 'just now'
-                    : `${minutesAgo(report.created_at)}m ago`}{' '}
-                  · expires in {minutesLeft(report)}m
-                </p>
-              </div>
-            </button>
-          ))}
+        <div className="mx-auto max-w-xl space-y-3 p-3">
+          {statuses.map((report, index) => {
+            const ago = minutesAgo(report.created_at, now);
+            const left = minutesLeft(report, now);
+            const label = conditionLabel(report.condition);
+
+            return (
+              <article
+                key={report.id}
+                aria-label={`Sky status: ${label}`}
+                className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white/90 shadow-sm"
+              >
+                <div className="flex items-center gap-3 px-4 py-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sky-100 text-sky-700">
+                    <CloudSun size={18} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-slate-900">Sky watcher</p>
+                    <p className="flex items-center gap-1 text-[11px] text-slate-500">
+                      <Clock size={10} aria-hidden="true" />
+                      <time dateTime={report.created_at}>
+                        {ago === 0 ? 'just now' : `${ago}m ago`}
+                      </time>
+                      {Number.isFinite(report.distance_km) && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{report.distance_km} km away</span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-medium text-amber-800">
+                    expires in {left}m
+                  </span>
+                </div>
+
+                <div className="px-4 pb-3">
+                  <p className="text-sm font-medium text-slate-800">{label}</p>
+                  <p className="text-[11px] text-slate-500">Live ground report from nearby</p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenStatus(index)}
+                  aria-label={`Open status: ${label}`}
+                  className="block w-full"
+                >
+                  <img
+                    src={report.photo_data}
+                    alt={label}
+                    className="aspect-[4/3] w-full bg-slate-100 object-cover"
+                  />
+                </button>
+
+                <div className="flex items-center justify-between gap-2 px-4 py-3">
+                  <span className="text-[11px] text-slate-500">
+                    {left === 0 ? 'No longer visible' : `Visible for ${left} more minutes`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenStatus(index)}
+                    className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-white"
+                  >
+                    View status
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </button>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </div>

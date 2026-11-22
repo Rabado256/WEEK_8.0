@@ -1,32 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { conditionLabel, minutesAgo, visibleStatuses } from '../utils/statuses.js';
 
 const EMPTY_REPORTS = [];
 const STATUS_DURATION_MS = 5000;
 
-const CONDITION_LABELS = {
-  CLEAR: 'Clear & Calm',
-  RAIN: 'Raining Now',
-  DUST: 'Heavy Dust / Haze',
-  FLOOD: 'Waterlogged / Flooded Road',
-  WIND: 'Strong Gusts',
-};
-
-function relativeTime(timestamp) {
-  const minutes = Math.max(0, Math.floor((Date.now() - new Date(timestamp).getTime()) / 60_000));
-  if (minutes < 1) return 'just now';
-  return `${minutes}m ago`;
-}
-
 export default function StatusViewer({ open, onClose, reports, initialIndex = 0 }) {
   const sources = reports ?? EMPTY_REPORTS;
-  const statuses = useMemo(
-    () =>
-      sources
-        .filter((report) => report.photo_data)
-        .sort((a, b) => b.created_at.localeCompare(a.created_at)),
-    [sources],
-  );
+  const statuses = useMemo(() => visibleStatuses(sources), [sources]);
   const [index, setIndex] = useState(0);
   const [progress, setProgress] = useState(0);
   const closeRef = useRef(null);
@@ -67,6 +48,7 @@ export default function StatusViewer({ open, onClose, reports, initialIndex = 0 
   if (!open) return null;
 
   const status = statuses[index];
+  const ago = status ? minutesAgo(status.created_at) : 0;
 
   return (
     <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-slate-950/95 p-3">
@@ -103,7 +85,7 @@ export default function StatusViewer({ open, onClose, reports, initialIndex = 0 
             <img
               key={status.id}
               src={status.photo_data}
-              alt={`Sky status: ${CONDITION_LABELS[status.condition] ?? status.condition}`}
+              alt={`Sky status: ${conditionLabel(status.condition)}`}
               className="h-full w-full object-cover"
             />
 
@@ -137,11 +119,9 @@ export default function StatusViewer({ open, onClose, reports, initialIndex = 0 
               <p className="text-xs font-medium uppercase tracking-wide text-white/70">
                 Sky status • 30 min
               </p>
-              <p className="mt-1 text-lg font-semibold">
-                {CONDITION_LABELS[status.condition] ?? status.condition}
-              </p>
+              <p className="mt-1 text-lg font-semibold">{conditionLabel(status.condition)}</p>
               <p className="mt-0.5 text-xs text-white/75">
-                {relativeTime(status.created_at)} · {status.distance_km ?? '?'} km away
+                {ago === 0 ? 'just now' : `${ago}m ago`} · {status.distance_km ?? '?'} km away
               </p>
             </div>
 

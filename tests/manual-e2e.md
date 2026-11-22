@@ -42,7 +42,9 @@ Run with `npm run dev`, then open `http://localhost:5173`. Use Chrome DevTools d
 - [ ] In the **Statuses** tab, click **Post update**, take or choose a nature photo, pick a condition, and post it.
 - [ ] Confirm the success message says the status is live for 30 minutes.
 - [ ] Confirm `POST /api/v1/reports` returned `201` in the Network tab and the nearby `GET` now includes the photo and consensus.
-- [ ] Switch to the **Statuses** tab (or tap the community badge) and confirm the posted photo appears with `"Xm ago · expires in Ym"`.
-- [ ] Tap a status card and confirm the WhatsApp-style viewer shows progress bars, condition, timestamp, distance, tap left/right and Escape.
+- [ ] Switch to the **Statuses** tab (or tap the community badge) and confirm the posted photo appears in the single-column feed with `Sky watcher`, `"Xm ago"`, distance, and an `"expires in Ym"` chip.
+- [ ] Confirm feed cards stack vertically, the newest post is first, and tapping the photo or **View status** opens the story viewer at that same post.
+- [ ] Confirm the story viewer still shows progress bars, condition, timestamp, distance, tap left/right and Escape.
+- [ ] Wait one minute and confirm the feed's relative time and expiry labels update without a full refresh.
 - [ ] Immediately submit again and confirm the exact rate-limit message: `Please wait 15 minutes before submitting another report.`
 - [ ] Confirm the report disappears from `GET` after 30 minutes (or after simulating expiry in the DB) and that `sky_reports` no longer contains it.
