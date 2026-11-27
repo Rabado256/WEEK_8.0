@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CloudSun, RefreshCw } from 'lucide-react';
+import { CloudSun, Images } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import WeatherScene from './components/WeatherScene.jsx';
 import ReportModal from './components/ReportModal.jsx';
@@ -120,7 +120,7 @@ export default function App() {
                 activeTab === 'statuses' ? 'text-slate-900' : 'text-slate-500'
               }`}
             >
-              <RefreshCw size={16} aria-hidden="true" />
+              <Images size={16} aria-hidden="true" />
               Statuses
               {statusCount > 0 && (
                 <span className="rounded-full bg-slate-900 px-1.5 py-0.5 text-[10px] text-white">

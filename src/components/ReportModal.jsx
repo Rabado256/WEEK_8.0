@@ -1,16 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, X } from 'lucide-react';
+import { Camera, Check, ImagePlus, Sparkles, X } from 'lucide-react';
 import { ApiError } from '../utils/api.js';
 import { fileToPhotoData } from '../utils/photo.js';
+import { conditionMeta } from '../utils/statuses.js';
 import { submitReport } from '../services/openMeteo.js';
 
-const CONDITIONS = [
-  { value: 'CLEAR', label: 'Clear' },
-  { value: 'RAIN', label: 'Rain' },
-  { value: 'DUST', label: 'Dust' },
-  { value: 'FLOOD', label: 'Flood' },
-  { value: 'WIND', label: 'Wind' },
-];
+const CONDITIONS = ['CLEAR', 'RAIN', 'DUST', 'FLOOD', 'WIND'];
 
 export default function ReportModal({ open, onClose, origin, onSubmitted }) {
   const [photo, setPhoto] = useState(null);
@@ -70,13 +65,13 @@ export default function ReportModal({ open, onClose, origin, onSubmitted }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/70 p-3">
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-md sm:p-5">
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Post a sky status"
         aria-describedby="status-composer-hint"
-        className="relative h-[92dvh] w-full max-w-md overflow-hidden rounded-3xl bg-slate-900 shadow-2xl"
+        className="relative h-[min(92dvh,760px)] w-full max-w-[460px] overflow-hidden rounded-[36px] bg-slate-900 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)] ring-1 ring-white/10"
       >
         <input
           ref={fileRef}
@@ -92,71 +87,129 @@ export default function ReportModal({ open, onClose, origin, onSubmitted }) {
           type="button"
           onClick={onClose}
           aria-label="Close status composer"
-          className="absolute right-3 top-3 z-10 rounded-full bg-slate-950/50 p-2 text-white backdrop-blur"
+          className="absolute right-4 top-4 z-20 grid h-10 w-10 place-items-center rounded-full bg-black/30 text-white backdrop-blur-md transition hover:bg-black/45"
         >
           <X size={18} />
         </button>
 
         {!photo ? (
-          <div className="flex h-full flex-col items-center justify-center px-8 text-center text-white">
-            <div className="grid h-16 w-16 place-items-center rounded-full bg-white/10">
-              <Camera size={30} aria-hidden="true" />
-            </div>
-            <h2 className="mt-5 text-xl font-semibold">Share a sky status</h2>
-            <p id="status-composer-hint" className="mt-2 text-sm text-white/70">
-              Take or choose a nature photo. It disappears in 30 minutes.
-            </p>
-            <button
-              type="button"
-              disabled={status === 'loading'}
-              onClick={() => fileRef.current?.click()}
-              className="mt-7 rounded-full bg-white px-6 py-3 text-sm font-semibold text-slate-900 disabled:opacity-60"
-            >
-              {status === 'loading' ? 'Preparing photo…' : 'Take or choose photo'}
-            </button>
-            {message && (
-              <p role="status" className="mt-4 text-xs text-rose-300">
-                {message}
+          <div className="relative flex h-full flex-col overflow-hidden px-7 pb-7 pt-8 text-white">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(56,189,248,0.28),transparent_35%),radial-gradient(circle_at_80%_20%,rgba(251,191,36,0.18),transparent_28%),linear-gradient(180deg,#0f172a_0%,#020617_100%)]" />
+            <div className="absolute -left-20 top-24 h-48 w-48 rounded-full bg-sky-400/15 blur-3xl" />
+            <div className="absolute -right-12 bottom-20 h-56 w-56 rounded-full bg-amber-300/10 blur-3xl" />
+
+            <div className="relative">
+              <p className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-white/75 ring-1 ring-white/10">
+                <Sparkles size={11} aria-hidden="true" />
+                30-minute status
               </p>
-            )}
+              <h2 className="mt-5 text-3xl font-semibold tracking-tight">Share a sky status</h2>
+              <p
+                id="status-composer-hint"
+                className="mt-3 max-w-xs text-sm leading-relaxed text-white/68"
+              >
+                Capture the real sky around you. Your photo helps nearby people decide before they
+                step out.
+              </p>
+            </div>
+
+            <div className="relative mt-8 flex flex-1 items-center justify-center">
+              <div className="relative grid h-52 w-52 place-items-center rounded-[40px] bg-white/[0.07] ring-1 ring-white/10 backdrop-blur">
+                <div className="absolute inset-4 rounded-[32px] border border-dashed border-white/20" />
+                <div className="grid h-20 w-20 place-items-center rounded-[28px] bg-white text-slate-900 shadow-2xl shadow-sky-950/40">
+                  <Camera size={34} aria-hidden="true" />
+                </div>
+              </div>
+            </div>
+
+            <div className="relative space-y-3">
+              <button
+                type="button"
+                disabled={status === 'loading'}
+                onClick={() => fileRef.current?.click()}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3.5 text-sm font-semibold text-slate-900 transition hover:bg-slate-100 disabled:opacity-60"
+              >
+                <ImagePlus size={17} aria-hidden="true" />
+                {status === 'loading' ? 'Preparing photo…' : 'Take or choose photo'}
+              </button>
+              <p className="text-center text-[11px] text-white/45">
+                Visible nearby for 30 minutes · one post every 15 minutes
+              </p>
+              {message && (
+                <p role="status" className="text-center text-xs text-rose-300">
+                  {message}
+                </p>
+              )}
+            </div>
           </div>
         ) : (
           <>
-            <img src={photo} alt="Your sky status preview" className="h-full w-full object-cover" />
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/60 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-5 pt-16">
-              <div className="mb-3 h-1 overflow-hidden rounded-full bg-white/30">
-                <div className="h-full w-full bg-white/90" />
-              </div>
-              <p className="text-xs font-medium uppercase tracking-wide text-white/75">
-                Status • 30 min
+            <img
+              src={photo}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl"
+            />
+            <img
+              src={photo}
+              alt="Your sky status preview"
+              className="relative h-full w-full object-cover"
+            />
+            <div className="absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-black/55 via-black/10 to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent px-5 pb-5 pt-24">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white/65">
+                Preview status
               </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {CONDITIONS.map((item) => (
-                  <button
-                    key={item.value}
-                    type="button"
-                    onClick={() => setCondition(item.value)}
-                    aria-pressed={condition === item.value}
-                    className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                      condition === item.value
-                        ? 'border-white bg-white text-slate-900'
-                        : 'border-white/40 bg-black/25 text-white'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+              <p className="mt-2 text-sm text-white/80">
+                Pick the condition that best matches this photo.
+              </p>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {CONDITIONS.map((value) => {
+                  const meta = conditionMeta(value);
+                  const active = condition === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setCondition(value)}
+                      aria-pressed={active}
+                      className="rounded-full px-3.5 py-2 text-xs font-semibold transition"
+                      style={{
+                        color: active ? '#0f172a' : 'white',
+                        background: active ? 'white' : meta.soft,
+                        boxShadow: active
+                          ? '0 8px 24px rgba(255,255,255,0.2)'
+                          : `inset 0 0 0 1px ${meta.glow}`,
+                      }}
+                    >
+                      {meta.short}
+                    </button>
+                  );
+                })}
               </div>
-              <button
-                type="button"
-                disabled={!condition || status === 'submitting'}
-                onClick={send}
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-sky-500 py-3 text-sm font-semibold text-white disabled:opacity-50"
-              >
-                <Check size={16} aria-hidden="true" />
-                {status === 'submitting' ? 'Posting…' : 'Post status'}
-              </button>
+
+              <div className="mt-4 grid grid-cols-[1fr_auto] gap-2">
+                <button
+                  type="button"
+                  disabled={!condition || status === 'submitting'}
+                  onClick={send}
+                  className="flex items-center justify-center gap-2 rounded-2xl bg-white py-3.5 text-sm font-semibold text-slate-900 disabled:opacity-45"
+                >
+                  <Check size={16} aria-hidden="true" />
+                  {status === 'submitting' ? 'Posting…' : 'Post status'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className="grid place-items-center rounded-2xl bg-white/12 px-4 text-white ring-1 ring-white/15 backdrop-blur"
+                  aria-label="Change photo"
+                  title="Change photo"
+                >
+                  <Camera size={18} aria-hidden="true" />
+                </button>
+              </div>
+
               {message && (
                 <p
                   role="status"
